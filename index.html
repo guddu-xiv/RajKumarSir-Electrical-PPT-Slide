@@ -81,9 +81,7 @@
       justify-content: center;
     }
 
-    .app-title-wrap {
-      min-width: 0;
-    }
+    .app-title-wrap { min-width: 0; }
 
     .app-title-wrap h1 {
       font-size: 14px;
@@ -525,12 +523,7 @@
     .progress-bar-bg { width: 100%; height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
     .progress-bar-fill { height: 100%; width: 0%; background: var(--app-primary); transition: width 0.2s; }
 
-    .pdf-ready-actions {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 4px;
-    }
+    .pdf-ready-actions { display: none; flex-direction: column; gap: 8px; margin-top: 4px; }
     .pdf-ready-actions.show { display: flex; }
 
     .btn-download-now {
@@ -599,7 +592,6 @@
       cursor: pointer;
     }
 
-    /* Mobile Toast */
     .toast {
       position: fixed;
       bottom: 76px;
@@ -1086,9 +1078,9 @@
 
 STRICT OUTPUT RULES:
 1. Follow the EXACT plain-text format below.
-2. Do NOT use markdown bold (**), trailing backslashes (\\), bullet symbols, answers, explanations, or any intro/outro text.
-3. Separate every question using "---" on its own line.
-4. Keep each option concise so it fits cleanly on a 16:9 smart board slide.
+2. Put every part on its own new line.
+3. Do NOT use markdown bold (**), trailing backslashes (\\), bullet symbols, answers, explanations, or any intro/outro text.
+4. Separate every question using "---" on its own line.
 
 EXACT FORMAT EXAMPLE:
 Q1. ट्रांसफॉर्मर में ONAF का पूरा नाम क्या है?
@@ -1177,6 +1169,7 @@ Q2. (Next question in exact same format...)`;
       switchTab('tab-preview');
     });
 
+    // ================= SMART CHATGPT / MOBILE PASTE PARSER =================
     function cleanChatGPTText(raw) {
       return raw
         .replace(/\r\n/g, '\n')
@@ -1192,14 +1185,28 @@ Q2. (Next question in exact same format...)`;
       const chunks = text.split(/\n\s*---+\s*\n/).map(s => s.trim()).filter(Boolean);
       const out = [];
       for (const chunk of chunks) {
-        const qParts = chunk.split(/(?=^\s*(?:Q\.?\s*\d+|प्रश्न\s*\d+)[\.\)\:\-\s])/gm).map(s => s.trim()).filter(Boolean);
+        // Splits on Q1., Q2., Q.19, प्रश्न 1 etc. even if inline on mobile!
+        const qParts = chunk.split(/(?=(?:^|\s)(?:Q\.?\s*\d+|प्रश्न\s*\d+)[\.\)\:])/gm).map(s => s.trim()).filter(Boolean);
         out.push(...(qParts.length > 1 ? qParts : [chunk]));
       }
       return out;
     }
 
     function parseSlideObj(chunk) {
-      const lines = chunk.split('\n').map(l => l.replace(/\\+[ \t]*$/g, '').trim()).filter(Boolean);
+      const rawLines = chunk.split('\n').map(l => l.replace(/\\+[ \t]*$/g, '').trim()).filter(Boolean);
+
+      // Expand inline options like "A. ... B. ... C. ... D. ..." (mobile ChatGPT strips newlines!)
+      const lines = [];
+      for (const line of rawLines) {
+        const optionMarkers = line.match(/(?:^|\s)[A-Da-d][\.\)]\s+(?![A-Za-z]\.)/g);
+        if (optionMarkers && optionMarkers.length >= 2) {
+          const splitOpts = line.replace(/\s+(?=[A-Da-d][\.\)]\s+(?![A-Za-z]\.))/g, '\n').split('\n');
+          splitOpts.forEach(p => { if (p.trim()) lines.push(p.trim()); });
+        } else {
+          lines.push(line);
+        }
+      }
+
       const optRegex = /^([A-Da-d])[\.\)\:]\s+(.+)$/;
       const qLines = [];
       const options = [];
@@ -1217,6 +1224,7 @@ Q2. (Next question in exact same format...)`;
         }
       }
 
+      // Extract Q badge (Q1, Q47, etc.)
       let qBadge = '';
       if (qLines.length > 0) {
         const qm = qLines[0].match(/^(Q\.?\s*\d+|प्रश्न\s*\d+)[\.\)\:\-\s]+(.*)$/i);
@@ -1226,13 +1234,22 @@ Q2. (Next question in exact same format...)`;
         }
       }
 
+      // If Hindi + English question got merged onto 1 line ("...बदलती है? Which energy..."), split cleanly!
+      if (qLines.length === 1 && /[\u0900-\u097F]/.test(qLines[0])) {
+        const biMatch = qLines[0].match(/^(.+?[\u0900-\u097F][^\n]*?[?।])\s+([A-Za-z].+)$/);
+        if (biMatch) {
+          qLines[0] = biMatch[1].trim();
+          qLines.push(biMatch[2].trim());
+        }
+      }
+
       return {
         isMCQ: options.length >= 2,
         qBadge,
         qPrimary: qLines[0] || '',
         qSecondary: qLines.slice(1).join(' '),
         options,
-        rawLines: lines
+        rawLines: qLines
       };
     }
 
@@ -1424,7 +1441,7 @@ Q2. (Next question in exact same format...)`;
       ctx.textAlign = 'left';
 
       const bodyTop = 128;
-      const footerH = showFooter ? 94 : 0;
+      const footerH = showFooter ? 98 : 0;
       const bodyBottom = H - (showFooter ? footerH + 44 : 36);
       const contentW = W - 136;
 
@@ -1440,7 +1457,7 @@ Q2. (Next question in exact same format...)`;
         ctx.font = `600 ${qSecSize}px ${fontStack}`;
         const secLines = wrapLines(ctx, slideObj.qSecondary, contentW - 76);
 
-        const qBoxPadY = 25;
+        const qBoxPadY = 24;
         const qBoxH = qBoxPadY * 2 + primLines.length * qLineH1 + (secLines.length ? 10 + secLines.length * qLineH2 : 0);
 
         roundRect(ctx, 68, bodyTop, contentW, qBoxH, 18);
@@ -1473,17 +1490,17 @@ Q2. (Next question in exact same format...)`;
           }
         }
 
-        const optsTop = bodyTop + qBoxH + 26;
+        const optsTop = bodyTop + qBoxH + 24;
         const availOptH = bodyBottom - optsTop;
         const isGrid = optLayout.value === '2col';
         const optFontSize = Math.round((isGrid ? 32 : 35) * scale);
         const optLineH = Math.round(optFontSize * 1.24);
         const cols = isGrid ? 2 : 1;
         const gapX = 24;
-        const gapY = 18;
+        const gapY = 16;
         const cardW = (contentW - (cols - 1) * gapX) / cols;
         const rows = Math.ceil(slideObj.options.length / cols);
-        const maxCardH = Math.min(138, Math.floor((availOptH - (rows - 1) * gapY) / rows));
+        const maxCardH = Math.min(136, Math.floor((availOptH - (rows - 1) * gapY) / rows));
 
         slideObj.options.forEach((opt, i) => {
           const col = i % cols;
@@ -1587,32 +1604,32 @@ Q2. (Next question in exact same format...)`;
             type: 'yt',
             text: ytInput.value.trim() || 'Rajkumar Sir Electrical',
             url: ytUrl.value.trim() || 'https://www.youtube.com/@Rajkumarsirelectrical',
-            x: 102,
+            x: 104,
             align: 'left'
           },
           {
             type: 'wa',
             text: waInput.value.trim() || '+917266056451',
             url: waUrl.value.trim() || 'https://walink.me/yh3rmk',
-            x: W / 2 + 40,
+            x: W / 2 + 45,
             align: 'center'
           },
           {
             type: 'play',
             text: appInput.value.trim() || 'Download App',
             url: appUrl.value.trim() || 'https://play.google.com/store/apps/details?id=com.kbutnj.mkaurq&pli=1',
-            x: W - 102,
+            x: W - 104,
             align: 'right'
           }
         ];
 
-        ctx.font = `800 33px ${fontStack}`;
+        ctx.font = `800 35px ${fontStack}`;
         ctx.textBaseline = 'middle';
-        const iconSize = 48;
+        const iconSize = 50;
         const cy = fy + footerH / 2;
 
         items.forEach(item => {
-          const textW = Math.min(ctx.measureText(item.text).width, 520);
+          const textW = Math.min(ctx.measureText(item.text).width, 540);
           const totalW = iconSize + 18 + textW;
           let startX = item.x;
           if (item.align === 'center') startX = item.x - totalW / 2;
@@ -1620,7 +1637,7 @@ Q2. (Next question in exact same format...)`;
 
           drawFooterIcon(ctx, item.type, startX, cy - iconSize / 2, iconSize);
           ctx.fillStyle = t.footerText;
-          ctx.fillText(item.text, startX + iconSize + 18, cy + 2, 520);
+          ctx.fillText(item.text, startX + iconSize + 18, cy + 2, 540);
 
           hitboxes.push({
             x: startX - 14,
@@ -1650,7 +1667,7 @@ Q2. (Next question in exact same format...)`;
       if (fallbackAction) fallbackAction();
     }
 
-    // ================= PREVIEW RENDERING (MOBILE MEMORY SAFE) =================
+    // ================= PREVIEW RENDERING =================
     const listOffscreenCanvas = document.createElement('canvas');
 
     function renderPreview() {
@@ -1698,7 +1715,6 @@ Q2. (Next question in exact same format...)`;
         allSlidesList.style.display = 'flex';
         allSlidesList.innerHTML = '';
 
-        // Uses single reusable canvas -> <img> so 50+ slides never crash mobile RAM!
         parsedSlides.forEach((s, idx) => {
           const wrap = document.createElement('div');
           wrap.className = 'slide-card-wrap';
@@ -1893,7 +1909,6 @@ Q2. (Next question in exact same format...)`;
         pdfModal.classList.add('active');
         pdfProgressFill.style.width = '5%';
 
-        // Never hang on slow mobile network waiting for Google Fonts
         if (document.fonts && document.fonts.ready) {
           await Promise.race([
             document.fonts.ready,
@@ -1931,7 +1946,6 @@ Q2. (Next question in exact same format...)`;
         manualDownloadLink.href = lastPdfUrl;
         manualDownloadLink.download = fileName;
 
-        // Try auto-download (Desktop & Android Chrome)
         const a = document.createElement('a');
         a.href = lastPdfUrl;
         a.download = fileName;
@@ -1939,7 +1953,6 @@ Q2. (Next question in exact same format...)`;
         a.click();
         a.remove();
 
-        // Also show manual 1-tap Download button inside modal for iPhone Safari / WebViews
         pdfProgressFill.style.width = '100%';
         pdfModalTitle.textContent = '16:9 PDF Ready!';
         pdfStatus.textContent = 'Agar download apne aap start na hua ho, toh neeche Green button par tap karein:';
